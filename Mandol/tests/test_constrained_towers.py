@@ -207,6 +207,38 @@ def test_too_broad_gate_keeps_router_decision(recorded_retriever):
         assert recorder.calls[0]["extra"] == {}
 
 
+def test_too_broad_post_filter_drops_violating_results(tower_retriever_factory):
+    retriever, _graph = tower_retriever_factory()
+    allowed = ["h0", "h1", "h2", "g0", "e0"]
+    payload = retriever.tri_tower_search_quantification(
+        "beta conversation episode",
+        constraints=QueryConstraints(metadata_filters={"uid": {"in": allowed}}),
+    )
+
+    constraint = payload["quantification"]["constraint"]
+    assert constraint["branch"] == "too_broad"
+    assert constraint["applied"] is False
+    assert constraint["post_filter"]["enabled"] is True
+    assert constraint["post_filter"]["candidate_pool"] == len(allowed)
+    assert constraint["post_filter"]["dropped"] >= 1
+    assert all(unit.uid in allowed for unit, _score in payload["results"])
+
+
+def test_too_broad_post_filter_can_be_disabled(tower_retriever_factory):
+    retriever, _graph = tower_retriever_factory(constraint_post_filter=False)
+    allowed = ["h0", "h1", "h2", "g0", "e0"]
+    payload = retriever.tri_tower_search_quantification(
+        "beta conversation episode",
+        constraints=QueryConstraints(metadata_filters={"uid": {"in": allowed}}),
+    )
+
+    constraint = payload["quantification"]["constraint"]
+    assert constraint["branch"] == "too_broad"
+    assert constraint["post_filter"]["enabled"] is False
+    assert constraint["post_filter"]["reason"] == "disabled_by_config"
+    assert "dropped" not in constraint["post_filter"]
+
+
 def test_budget_scales_per_tower_by_selectivity(recorded_retriever):
     retriever, recorders = recorded_retriever()
     payload = retriever.tri_tower_search_quantification(

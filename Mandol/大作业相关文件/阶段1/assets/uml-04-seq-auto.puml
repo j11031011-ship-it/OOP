@@ -1,0 +1,52 @@
+@startuml uml-04-seq-auto
+skinparam dpi 220
+skinparam defaultFontName "Microsoft YaHei"
+skinparam defaultFontSize 11
+skinparam shadowing false
+skinparam sequenceMessageAlign left
+skinparam ArrowColor #4A5568
+skinparam ParticipantBorderColor #4A5568
+skinparam ParticipantBackgroundColor #FFFFFF
+skinparam ActorBorderColor #4A5568
+skinparam ActorBackgroundColor #EDF2F7
+autonumber
+
+actor "调用方\n(Agent / Benchmark)" as C
+participant "TripleTowerRetriever" as T
+participant "ConstraintInferrer" as I
+participant "ConstraintAwarePlanner" as P
+participant "Resolver 族" as R
+participant "Index / rx_graph" as X
+participant "三塔检索器" as TW
+participant "S4–S9 管线" as S
+
+C -> T : search(query, constraints="auto", top_k)
+T -> I : infer(query, schema)
+I --> T : InferredConstraints(confidence, dropped)
+
+alt 置信度 < 0.7（闸门 A）
+  T -> T : 丢弃全部约束，分支记 none
+  T -> TW : smart_search(原参数)
+  TW --> T : 塔内候选
+else 通过
+  T -> P : plan(constraints)
+  P -> R : resolve(context)
+  R -> X : lookup / 受限 BFS
+  X --> R : CandidateSet
+  R --> P : CandidateSet
+  P -> P : intersect() + 选择性 s
+
+  alt s > 0.8（闸门 B / too_broad）
+    P --> T : too_broad：不下推，保留候选集
+    note right of P : 阶段 1 起明确：\n显式约束不得静默丢弃；\n宽约束改后置校验
+  else s <= 0.8（filtered）
+    P --> T : candidate_uids + 逐塔预算
+    T -> TW : smart_search(candidate_uids ∩ 空间)
+    TW --> T : 约束内候选
+  end
+end
+
+T -> S : S4 归一 → S5–S7 裁剪 → S8–S9 重排
+S --> C : results + 审计三元组(source/confidence/dropped)
+
+@enduml

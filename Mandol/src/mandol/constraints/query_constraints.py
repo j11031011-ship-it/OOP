@@ -3,7 +3,10 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Any, Dict, List, Optional
+from typing import TYPE_CHECKING, Any, Dict, List, Optional
+
+if TYPE_CHECKING:
+    from .expression import Expression
 
 _RELATION_DIRECTIONS = frozenset({"successors", "predecessors", "both"})
 
@@ -96,12 +99,16 @@ class QueryConstraints:
         relation: Optional graph-neighborhood constraint (P2).
         space_names: Optional MemorySpace names; membership is resolved to a
             candidate set like any other predicate.
+        expression: Optional boolean expression (``And`` / ``Or`` / ``Not`` over
+            metadata, time, and space predicates). Opt-in: nothing infers it,
+            and it is intersected with the other fields like any leaf.
     """
 
     metadata_filters: Optional[Dict[str, Dict[str, Any]]] = None
     time_range: Optional[TimeRange] = None
     relation: Optional[RelationConstraint] = None
     space_names: Optional[List[str]] = None
+    expression: Optional["Expression"] = None
 
     def is_empty(self) -> bool:
         """Return True when no constraint is declared."""
@@ -110,4 +117,5 @@ class QueryConstraints:
             or self.time_range
             or self.relation
             or self.space_names
+            or self.expression
         )

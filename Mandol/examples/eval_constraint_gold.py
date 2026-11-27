@@ -5,7 +5,7 @@ SPLADE models are dummies and every tower is searched with BM25 plus cosine, so
 the numbers are reproducible on a laptop. The report covers three layers:
 
 - extraction precision / recall / F1 of inferred leaves against the gold set
-  (rule mode always; LLM fallback with ``--llm``);
+  (rule mode only);
 - the auto-mode empty-result rate, which is the early-warning gate for a wrong
   predicate emptying the candidate pool;
 - end-to-end recall@k of ``constraints=None`` / ``"auto"`` / explicit gold
@@ -15,7 +15,6 @@ Usage::
 
     python examples/eval_constraint_gold.py
     python examples/eval_constraint_gold.py --top-k 10 --out evaluation/gold.json
-    python examples/eval_constraint_gold.py --llm   # needs a configured provider
 """
 
 from __future__ import annotations
@@ -153,10 +152,7 @@ def build_graph(corpus: Sequence[Dict[str, Any]]) -> SemanticGraph:
     return graph
 
 
-def build_retriever(
-    graph: SemanticGraph,
-    llm_client: Optional[Any] = None,
-) -> TripleTowerRetriever:
+def build_retriever(graph: SemanticGraph) -> TripleTowerRetriever:
     return TripleTowerRetriever(
         graph,
         config=TripleTowerConfig(
@@ -168,7 +164,6 @@ def build_retriever(
             hierarchical_rerank_method=None,
             graph_rerank_method=None,
             episodic_rerank_method=None,
-            constraint_llm_client=llm_client,
         ),
     )
 
@@ -283,10 +278,9 @@ def relevant_uids(entry: Dict[str, Any], corpus: Sequence[Dict[str, Any]]) -> Se
 def evaluate_extraction(
     entries: Sequence[Dict[str, Any]],
     graph: SemanticGraph,
-    llm_client: Optional[Any] = None,
 ) -> tuple:
     """Score inferred leaves against the gold leaves."""
-    inferrer = ConstraintInferrer(graph.semantic_map, llm_client=llm_client)
+    inferrer = ConstraintInferrer(graph.semantic_map)
     predicted: List[Optional[QueryConstraints]] = []
     expected: List[QueryConstraints] = []
     records: List[Dict[str, Any]] = []
@@ -381,11 +375,6 @@ def main(argv: Optional[List[str]] = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--gold", default=str(DEFAULT_GOLD), help="Gold JSONL path.")
     parser.add_argument("--top-k", type=int, default=5)
-    parser.add_argument(
-        "--llm",
-        action="store_true",
-        help="Also run the LLM fallback; needs a configured provider in .env.",
-    )
     parser.add_argument("--out", help="Report path; defaults to evaluation/constraint_gold.json.")
     args = parser.parse_args(argv)
 
@@ -393,19 +382,10 @@ def main(argv: Optional[List[str]] = None) -> int:
     corpus = build_corpus()
     graph = build_graph(corpus)
 
-    llm_client = None
-    if args.llm:
-        from mandol.llm.llm_client import LLMClient
-
-        llm_client = LLMClient()
-
-    retriever = build_retriever(graph, llm_client)
+    retriever = build_retriever(graph)
 
     rule_score, extraction_records = evaluate_extraction(entries, graph)
     extraction: Dict[str, Any] = {"rule": rule_score.to_dict()}
-    if llm_client is not None:
-        llm_score, _llm_records = evaluate_extraction(entries, graph, llm_client)
-        extraction["llm"] = llm_score.to_dict()
 
     rows = evaluate_end_to_end(retriever, entries, corpus, args.top_k)
     summary = summarize(rows, args.top_k)
@@ -433,12 +413,6 @@ def main(argv: Optional[List[str]] = None) -> int:
 
     print(f"Gold queries: {len(entries)}  corpus units: {len(corpus)}  top_k: {args.top_k}")
     _print_score("rule extraction", rule_score)
-    if "llm" in extraction:
-        print(
-            "llm extraction: "
-            f"P={extraction['llm']['precision']} R={extraction['llm']['recall']} "
-            f"F1={extraction['llm']['f1']}"
-        )
     print("end-to-end:")
     for mode, values in summary.items():
         print(

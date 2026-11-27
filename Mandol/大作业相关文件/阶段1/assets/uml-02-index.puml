@@ -1,0 +1,43 @@
+@startuml uml-02-index
+left to right direction
+skinparam dpi 220
+skinparam defaultFontName "Microsoft YaHei"
+skinparam defaultFontSize 12
+skinparam shadowing false
+skinparam classAttributeIconSize 0
+skinparam packageStyle rectangle
+skinparam ArrowColor #4A5568
+skinparam ClassBorderColor #4A5568
+skinparam ClassBackgroundColor #FFFFFF
+skinparam PackageBorderColor #A0AEC0
+skinparam PackageBackgroundColor #F7FAFC
+hide circle
+hide empty members
+
+package "索引（策略族，由 MetadataIndex 组合持有）" as IDX {
+  abstract BaseIndex {
+    +add(uid, unit)
+    +remove(uid)
+    +lookup(cond): CandidateSet
+    +estimate_selectivity(cond)
+  }
+  class MetadataIndex {
+    +register_filterable_fields()
+  }
+  class HashIndex
+  class SortedIndex
+  class RelationTypeIndex {
+    +edges_of(type)
+  }
+  class TimestampNormalizer {
+    +to_epoch(value)
+  }
+}
+
+BaseIndex <|-- HashIndex
+BaseIndex <|-- SortedIndex
+BaseIndex <|-- RelationTypeIndex
+MetadataIndex o-- BaseIndex : 选择实现
+SortedIndex ..> TimestampNormalizer : 归一后比较
+
+@enduml

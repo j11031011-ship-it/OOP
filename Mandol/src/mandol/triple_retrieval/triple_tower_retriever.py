@@ -12,7 +12,7 @@ import time
 from dataclasses import dataclass, field, replace
 from datetime import datetime
 from enum import Enum
-from typing import Any, Dict, List, Optional, Tuple, Union
+from typing import Any, Dict, FrozenSet, List, Optional, Tuple, Union
 
 from ..constraints import DEFAULT_MAX_SELECTIVITY, ConstraintAwarePlanner, ConstraintInferrer, QueryConstraints
 from ..core.memory_space_registry import TowerSpace
@@ -110,8 +110,10 @@ class TripleTowerConfig:
     pruner_use_raw_score: bool = False
     pruner_lambda_mmr: float = 0.6
 
-    constraint_llm_client: Optional[Any] = None
-    constraint_llm_timeout: float = 2.0
+    # Too-broad constraints never push ``candidate_uids`` down (that would only
+    # discard <20% of the corpus), but the fused results can still be checked
+    # against the candidate set before reranking.
+    constraint_post_filter: bool = True
 
     def __post_init__(self) -> None:
         if self.hierarchical_methods is None:
@@ -222,6 +224,7 @@ class _ConstraintRouteContext:
     tower_flags: Optional[Dict[str, bool]] = None
     selectivity: Optional[float] = None
     skipped_towers: List[str] = field(default_factory=list)
+    post_filter_uids: Optional[FrozenSet[str]] = None
     info: Dict[str, Any] = field(default_factory=dict)
 
 
@@ -570,6 +573,7 @@ class TripleTowerRetriever:
             route=route,
             query_timestamp=query_timestamp,
         )
+        selected = self._apply_post_filter(selected, constraint_ctx)
         final_top_k = top_k or route.final_top_k or cfg.final_top_k
         reranked = self._unified_rerank(
             query=query,
@@ -631,6 +635,7 @@ class TripleTowerRetriever:
             route=route,
             query_timestamp=query_timestamp,
         )
+        selected = self._apply_post_filter(selected, constraint_ctx)
         final_top_k = top_k or route.final_top_k or cfg.final_top_k
         reranked = await self._unified_rerank_async(
             query=query,
@@ -764,11 +769,7 @@ class TripleTowerRetriever:
                 raise ValueError(
                     f"constraints must be 'auto', QueryConstraints(...), or None; got {declared!r}."
                 )
-            inferrer = ConstraintInferrer(
-                self.semantic_graph.semantic_map,
-                llm_client=self.config.constraint_llm_client,
-                llm_timeout=self.config.constraint_llm_timeout,
-            )
+            inferrer = ConstraintInferrer(self.semantic_graph.semantic_map)
             inferred = inferrer.infer(query, reference_time=reference_time)
             info.update(
                 mode="auto",
@@ -806,6 +807,7 @@ class TripleTowerRetriever:
             constraints.metadata_filters
             or constraints.time_range
             or constraints.relation
+            or constraints.expression
         )
         if only_space:
             addressable = self._addressable_spaces()
@@ -834,6 +836,13 @@ class TripleTowerRetriever:
         if selectivity > max_selectivity:
             context.branch = "too_broad"
             info.update(branch="too_broad", applied=False, gap="too_broad")
+            # The set is too broad to narrow retrieval, but it still describes
+            # the units that satisfy the query; keep it for post-filtering.
+            context.post_filter_uids = frozenset(candidate_set.uids)
+            info["post_filter"] = {
+                "enabled": False,
+                "candidate_pool": len(candidate_set.uids),
+            }
             return context
 
         context.branch = "filtered"
@@ -852,6 +861,9 @@ class TripleTowerRetriever:
     ) -> _RouteDecision:
         """Fold a resolved constraint context into the router decision."""
         info = context.info
+        if context.branch == "too_broad":
+            context.post_filter_uids = self._post_filter_plan(cfg, context)
+            return replace(route, constraint_info=info)
         if context.branch not in ("space_only", "filtered"):
             return replace(route, constraint_info=info)
 
@@ -912,6 +924,40 @@ class TripleTowerRetriever:
             reason=f"{route.reason}+constraint:{context.branch}",
             constraint_info=info,
         )
+
+    @staticmethod
+    def _post_filter_plan(
+        cfg: TripleTowerConfig, context: _ConstraintRouteContext
+    ) -> Optional[FrozenSet[str]]:
+        """Decide whether a too-broad constraint is enforced after fusion.
+
+        The candidate set is never pushed down for too-broad queries, so the
+        only enforcement point left is the fused result list. Disabling
+        ``constraint_post_filter`` restores the pre-change behavior of letting
+        the broad constraint through untouched.
+        """
+        plan = context.info.setdefault("post_filter", {})
+        enabled = bool(cfg.constraint_post_filter and context.post_filter_uids)
+        plan["enabled"] = enabled
+        if not enabled and not cfg.constraint_post_filter:
+            plan["reason"] = "disabled_by_config"
+        return context.post_filter_uids if enabled else None
+
+    @staticmethod
+    def _apply_post_filter(
+        selected: List[Tuple[MemoryUnit, float]],
+        context: _ConstraintRouteContext,
+    ) -> List[Tuple[MemoryUnit, float]]:
+        """Drop fused results that violate a post-filtered too-broad constraint."""
+        allowed = context.post_filter_uids
+        plan = context.info.get("post_filter")
+        if not allowed or not plan or not plan.get("enabled"):
+            return selected
+        kept = [(unit, score) for unit, score in selected if unit.uid in allowed]
+        plan["considered"] = len(selected)
+        plan["kept"] = len(kept)
+        plan["dropped"] = len(selected) - len(kept)
+        return kept
 
     @staticmethod
     def _constraint_short_circuits(

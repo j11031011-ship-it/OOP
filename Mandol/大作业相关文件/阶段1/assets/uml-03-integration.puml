@@ -1,0 +1,78 @@
+@startuml uml-03-integration
+skinparam dpi 220
+skinparam defaultFontName "Microsoft YaHei"
+skinparam defaultFontSize 11
+skinparam shadowing false
+skinparam classAttributeIconSize 0
+skinparam packageStyle rectangle
+skinparam ArrowColor #4A5568
+skinparam ClassBorderColor #4A5568
+skinparam ClassBackgroundColor #FFFFFF
+skinparam PackageBorderColor #A0AEC0
+skinparam PackageBackgroundColor #F7FAFC
+hide circle
+hide empty members
+
+package "入口编排（改一处）" as ENTRY {
+  class TripleTowerRetriever {
+    +search(query, constraints=None)
+  }
+}
+
+package "约束求解（新增，组合注入）" as SOLVE {
+  class ConstraintInferrer {
+    +infer(query, schema)
+  }
+  class ConstraintAwarePlanner {
+    +plan(constraints)
+  }
+  class CascadeConfidencePruner {
+    +use_raw_score: bool
+  }
+}
+
+package "既有存储与索引挂载点" as STORE {
+  class SemanticMap {
+    +add_unit()
+    +batch_add_units()
+    +delete_unit()
+  }
+  class SemanticGraph {
+    +add_relationship()
+    +search_constrained()
+  }
+  class MetadataIndex
+  class RelationTypeIndex
+}
+
+package "召回后端（零修改）" as BACKEND {
+  class MultiRetriever {
+    +search(candidate_uids, space_names)
+  }
+  class "BM25 / SPLADE / Cosine" as RETRIEVERS
+}
+
+TripleTowerRetriever --> ConstraintInferrer : "auto"
+TripleTowerRetriever --> ConstraintAwarePlanner : filtered
+TripleTowerRetriever --> MultiRetriever : candidate_uids 透传
+TripleTowerRetriever --> CascadeConfidencePruner : 可选
+ConstraintAwarePlanner --> MetadataIndex
+ConstraintAwarePlanner --> RelationTypeIndex
+SemanticMap o-- MetadataIndex : 写链同步
+SemanticGraph o-- RelationTypeIndex : 关系入口同步
+SemanticGraph ..> SemanticMap : 门面
+MultiRetriever --> RETRIEVERS
+
+note bottom of MultiRetriever
+  BM25 / SPLADE / Cosine 零修改：
+  三路均已有 candidate_uids 形参，
+  约束只沿既有签名下推
+end note
+
+note right of SemanticMap
+  上帝类不继承；
+  索引以组合成员方式挂到
+  add / batch / delete 写入链尾部
+end note
+
+@enduml

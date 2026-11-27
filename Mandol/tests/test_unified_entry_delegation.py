@@ -5,10 +5,18 @@ from __future__ import annotations
 import inspect
 
 from mandol.constraints import DROP_CONSTRAINT, FallbackPolicy, QueryConstraints
+from mandol.core.semantic_graph import SemanticGraph
 from mandol.triple_retrieval.triple_tower_retriever import TripleTowerRetriever
 
 SPEAKER_A = QueryConstraints(metadata_filters={"speaker": {"eq": "speaker_a"}})
 SPEAKER_A_UIDS = {"e0", "h0", "h2"}
+
+
+def test_search_constrained_defaults_to_the_unified_entry():
+    default = inspect.signature(SemanticGraph.search_constrained).parameters[
+        "use_unified"
+    ].default
+    assert default is True
 
 
 def test_public_entries_default_to_auto():
@@ -48,10 +56,10 @@ def test_search_constrained_delegates_explicit_constraints(tower_graph_factory):
     unified = graph.search_constrained(
         "alpha", SPEAKER_A, top_k=5, return_score=True, use_unified=True
     )
-    planner = graph.search_constrained("alpha", SPEAKER_A, top_k=5, return_score=True)
+    default = graph.search_constrained("alpha", SPEAKER_A, top_k=5, return_score=True)
 
     assert unified
-    assert {unit.uid for unit, _ in unified} == {unit.uid for unit, _ in planner}
+    assert {unit.uid for unit, _ in unified} == {unit.uid for unit, _ in default}
     assert {unit.uid for unit, _ in unified} <= SPEAKER_A_UIDS
     assert all(unit.raw_data["speaker"] == "speaker_a" for unit, _ in unified)
     assert graph._unified_tower_retriever is not None

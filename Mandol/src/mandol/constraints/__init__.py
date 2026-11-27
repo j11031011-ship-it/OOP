@@ -32,6 +32,19 @@ from .evaluation import (
     score_extraction,
     score_predictions,
 )
+from .expression import (
+    And,
+    Expression,
+    ExpressionConstraintResolver,
+    ExpressionSyntaxError,
+    MetadataPredicate,
+    Not,
+    Or,
+    SpacePredicate,
+    TimePredicate,
+    parse_expression,
+    resolve_expression,
+)
 from .fallback import DROP_CONSTRAINT, RETURN_EMPTY, FallbackPolicy
 from .inference import (
     DEFAULT_MAX_SELECTIVITY,
@@ -51,6 +64,7 @@ from .resolvers import (
 )
 
 __all__ = [
+    "And",
     "CandidateSet",
     "ConstraintAwarePlanner",
     "ConstraintExecutionPlan",
@@ -58,10 +72,20 @@ __all__ = [
     "DEFAULT_MAX_SELECTIVITY",
     "DEFAULT_MIN_CONFIDENCE",
     "DROP_CONSTRAINT",
+    "Expression",
+    "ExpressionConstraintResolver",
+    "ExpressionSyntaxError",
     "ExtractionScore",
     "FallbackPolicy",
     "InferenceSchema",
     "InferredConstraints",
+    "MetadataPredicate",
+    "Not",
+    "Or",
+    "SpacePredicate",
+    "TimePredicate",
+    "parse_expression",
+    "resolve_expression",
     "QueryConstraints",
     "RETURN_EMPTY",
     "RelationConstraint",

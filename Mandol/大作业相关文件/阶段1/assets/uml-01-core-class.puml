@@ -1,0 +1,95 @@
+@startuml uml-01-core-class
+skinparam dpi 220
+skinparam defaultFontName "Microsoft YaHei"
+skinparam defaultFontSize 12
+skinparam shadowing false
+skinparam classAttributeIconSize 0
+skinparam packageStyle rectangle
+skinparam ArrowColor #4A5568
+skinparam ClassBorderColor #4A5568
+skinparam ClassBackgroundColor #FFFFFF
+skinparam PackageBorderColor #A0AEC0
+skinparam PackageBackgroundColor #F7FAFC
+hide circle
+hide empty members
+
+package "值对象（不可变）" as VO {
+  class QueryConstraints {
+    metadata_filters
+    time_range
+    relation
+    space_names
+    --
+    +is_empty()
+  }
+  class TimeRange {
+    start
+    end
+  }
+  class RelationConstraint {
+    seed
+    direction
+  }
+  class CandidateSet {
+    uids
+    selectivity
+    --
+    +intersect()
+    +union()
+    +difference()
+  }
+  class ConstraintExecutionPlan {
+    mode
+    selectivity
+    dropped
+  }
+}
+
+package "约束解析（策略族）" as RES {
+  abstract "BaseConstraint\nResolver" as BaseConstraintResolver {
+    +resolve(ctx)
+  }
+  class "Metadata\nConstraintResolver" as MetadataConstraintResolver
+  class "TimeRange\nConstraintResolver" as TimeRangeConstraintResolver
+  class "Relation\nConstraintResolver" as RelationConstraintResolver
+  class "Space\nConstraintResolver" as SpaceConstraintResolver
+}
+
+package "调度与推断" as SCH {
+  class ConstraintAwarePlanner {
+    +plan()
+  }
+  class FallbackPolicy {
+    return_empty
+    drop_constraint
+  }
+  class "Constraint\nInferrer" as ConstraintInferrer {
+    +infer(q, schema)
+  }
+  class InferredConstraints {
+    confidence
+    dropped
+  }
+  class InferenceSchema
+}
+
+QueryConstraints *-- TimeRange
+QueryConstraints *-- RelationConstraint
+BaseConstraintResolver <|-- MetadataConstraintResolver
+BaseConstraintResolver <|-- TimeRangeConstraintResolver
+BaseConstraintResolver <|-- RelationConstraintResolver
+BaseConstraintResolver <|-- SpaceConstraintResolver
+ConstraintAwarePlanner --> BaseConstraintResolver : 依赖抽象
+ConstraintAwarePlanner --> CandidateSet
+ConstraintAwarePlanner --> ConstraintExecutionPlan
+ConstraintAwarePlanner --> FallbackPolicy
+ConstraintInferrer --> InferredConstraints
+ConstraintInferrer --> InferenceSchema
+InferredConstraints ..> QueryConstraints
+BaseConstraintResolver ..> CandidateSet : 产出
+
+note right of CandidateSet
+  两轨解耦媒介：Resolver 与
+  Index 都只产出 / 消费它
+end note
+@enduml

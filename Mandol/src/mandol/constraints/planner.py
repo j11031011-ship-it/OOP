@@ -19,6 +19,7 @@ from typing import TYPE_CHECKING, Any, Dict, List, Optional, Sequence, Tuple
 
 from ..utils.logging_config import create_module_logger
 from .candidate_set import CandidateSet
+from .expression import ExpressionConstraintResolver
 from .fallback import FallbackPolicy
 from .query_constraints import QueryConstraints
 from .resolvers import (
@@ -140,6 +141,10 @@ class ConstraintAwarePlanner:
         if constraints.space_names:
             resolvers.append(
                 SpaceConstraintResolver(semantic_map, constraints.space_names)
+            )
+        if constraints.expression is not None:
+            resolvers.append(
+                ExpressionConstraintResolver(semantic_map, constraints.expression)
             )
         return resolvers
 

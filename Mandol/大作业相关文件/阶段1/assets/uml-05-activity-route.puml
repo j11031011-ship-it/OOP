@@ -1,0 +1,31 @@
+@startuml uml-05-activity-route
+skinparam dpi 220
+skinparam defaultFontName "Microsoft YaHei"
+skinparam defaultFontSize 11
+skinparam shadowing false
+skinparam ArrowColor #4A5568
+skinparam ActivityBorderColor #4A5568
+skinparam ActivityBackgroundColor #FFFFFF
+skinparam ActivityDiamondBackgroundColor #F7FAFC
+skinparam ActivityDiamondBorderColor #4A5568
+
+start
+:接收 query 与 constraints;
+if (constraints 为空 / is_empty\n或闸门 A 不过？) then (是)
+  :none：原路由，逐字节等价;
+elseif (仅 space_names\n且三个塔根空间可寻址？) then (是)
+  :space_only：由空间反推塔，不物化 UID;
+elseif (解析为空 / 空间未挂载？) then (是)
+  :empty：派发前短路，返回完整空载荷;
+else
+  :filtered：Resolver 求交得到 CandidateSet;
+  if (选择性 s > 0.8？) then (是)
+    :too_broad：不下推，保留候选集做后置校验;
+  else (否)
+    :下推 candidate_uids + 逐塔预算;
+  endif
+endif
+:进入 S4 归一 → S5–S7 裁剪 → S8–S9 输出;
+stop
+
+@enduml

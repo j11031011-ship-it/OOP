@@ -1121,7 +1121,7 @@ class SemanticGraph:
         return_score: bool = False,
         prefilter_selectivity_threshold: Optional[float] = None,
         fallback_policy: Optional["FallbackPolicy"] = None,
-        use_unified: bool = False,
+        use_unified: bool = True,
         **kwargs,
     ) -> Union[List[MemoryUnit], List[Tuple[MemoryUnit, float]]]:
         """Run constraint-aware hybrid retrieval over the graph layer.
@@ -1129,14 +1129,16 @@ class SemanticGraph:
         With ``use_unified=True`` and an explicit constraint bundle, the facade
         delegates to ``TripleTowerRetriever.tri_tower_search_quantification``,
         so callers share one implementation with the triple-tower entry
-        (``constraints="auto"`` is accepted too). The planner path below stays
-        the default until bench evaluation justifies flipping the switch.
+        (``constraints="auto"`` is accepted too). Delegation requires a graph
+        organized into tower spaces: the triple-tower entry searches each
+        tower's memory space, so a graph whose units live outside those spaces
+        keeps using the planner (which searches the whole map) rather than
+        silently returning nothing.
 
-        The legacy path delegates to ``ConstraintAwarePlanner``: every declared
-        constraint is resolved into a candidate UID set (index-backed when the
-        corresponding fields are registered through
-        ``SemanticMap.register_filterable_fields``), the sets are intersected
-        (AND semantics), and the intersection reaches retrieval as a
+        The planner path resolves every declared constraint into a candidate UID
+        set (index-backed when the corresponding fields are registered through
+        ``SemanticMap.register_filterable_fields``), intersects the sets (AND
+        semantics), and passes the intersection to retrieval as a
         ``candidate_uids`` pre-filter when it is selective enough or as a
         post-filter on fused results otherwise. Results are always verified
         against the intersection before ``top_k`` is applied.
@@ -1153,7 +1155,9 @@ class SemanticGraph:
             fallback_policy: Override how degenerate (empty or too small)
                 candidate sets are handled (legacy path).
             use_unified: Delegate explicit constraints to the triple-tower
-                entry instead of the planner.
+                entry instead of the planner. Graphs without tower spaces
+                always use the planner, since the tower entry cannot reach
+                their units.
             **kwargs: Additional retrieval options forwarded to the chosen
                 implementation (for example ``methods`` or ``fusion_method``).
 
@@ -1172,6 +1176,7 @@ class SemanticGraph:
             and constraints is not None
             and prefilter_selectivity_threshold is None
             and fallback_policy is None
+            and self._has_tower_layout()
         ):
             payload = self._get_unified_tower_retriever().tri_tower_search_quantification(
                 query=query_text,
@@ -1202,6 +1207,28 @@ class SemanticGraph:
         if return_score:
             return results
         return [unit for unit, _ in results]
+
+    def _has_tower_layout(self) -> bool:
+        """Return True when a tower memory space actually holds units.
+
+        The triple-tower entry only searches the hierarchical, entity-relation,
+        and episodic spaces; delegating from a graph that stores its units
+        elsewhere would return nothing, so such graphs stay on the planner.
+        Merely mounting the empty root spaces (as
+        ``MemorySpaceRegistry.initialize_spaces`` does) is not enough.
+        """
+        spaces = getattr(self.semantic_map, "memory_spaces", {}) or {}
+        from .memory_space_registry import TowerSpace
+
+        for root in (
+            TowerSpace.HIERARCHICAL_ROOT.value,
+            TowerSpace.GRAPH_ROOT.value,
+            TowerSpace.EPISODIC_ROOT.value,
+        ):
+            space = spaces.get(root)
+            if space is not None and space.get_all_unit_uids(recursive=True):
+                return True
+        return False
 
     def _get_unified_tower_retriever(self) -> "TripleTowerRetriever":
         """Return the triple-tower retriever shared by delegated calls.
