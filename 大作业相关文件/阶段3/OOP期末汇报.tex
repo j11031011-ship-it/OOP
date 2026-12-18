@@ -1,0 +1,958 @@
+% !TeX program = xelatex
+% =====================================================================
+%  Mandol 融合索引增强 · 阶段 3 结题研讨（Beamer）
+%
+%  汇报主线：系统理解 → 设计 → 实现 → 验证 → 总结（五部分）
+%
+%  编译（在本目录下执行两遍，刷新页码）：
+%      xelatex 1.tex
+%      xelatex 1.tex
+% =====================================================================
+\documentclass[aspectratio=169,11pt]{ctexbeamer}
+
+% ------------------------------ 宏包 --------------------------------
+\usetheme{default}
+\usepackage{amsmath,amssymb}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{colortbl}
+\usepackage{listings}
+\usepackage{tikz}
+\usetikzlibrary{positioning,arrows.meta,calc}
+
+% ---------------------------- 报告信息 ------------------------------
+\newcommand{\CourseName}{大模型辅助的面向对象软件分析、设计与开发}
+\newcommand{\CourseShort}{OOP 课程大作业}
+\newcommand{\ProjectName}{Mandol 融合索引增强}
+\newcommand{\ProjectTagline}{约束下推式组合检索}
+\newcommand{\Presenter}{谢瓯阳}
+\newcommand{\StudentID}{填写学号}
+\newcommand{\Advisor}{填写指导教师}
+\newcommand{\Affiliation}{面向对象设计课程}
+\newcommand{\ReportDate}{2026 年 12 月 18 日}
+
+\title[\ProjectName]{\ProjectName}
+\subtitle{系统理解 · 设计与实现 · 验证结果}
+\author[\Presenter]{\Presenter \quad 学号：\StudentID \quad 指导教师：\Advisor}
+\institute[\Affiliation]{\Affiliation}
+\date{\ReportDate}
+
+% ------------------------------ 配色 --------------------------------
+\definecolor{primary}{HTML}{173B57}   % 主色：深海军蓝
+\definecolor{accent}{HTML}{D97757}    % 强调色：珊瑚橙
+\definecolor{accent2}{HTML}{2F7D6D}   % 辅助色：墨绿
+\definecolor{ink}{HTML}{1F2933}       % 正文
+\definecolor{muted}{HTML}{66727C}     % 次要信息
+\definecolor{pale}{HTML}{F4F1EC}      % 浅底色
+\definecolor{codebg}{HTML}{F5F7F9}    % 代码底色
+
+\setbeamercolor{normal text}{fg=ink,bg=white}
+\setbeamercolor{structure}{fg=primary}
+\setbeamercolor{frametitle}{fg=white,bg=primary}
+\setbeamercolor{framesubtitle}{fg=white!78!primary}
+\setbeamercolor{footline}{fg=muted,bg=pale}
+\setbeamercolor{block title}{fg=white,bg=primary}
+\setbeamercolor{block body}{fg=ink,bg=primary!5!white}
+\setbeamercolor{block title alerted}{fg=white,bg=accent}
+\setbeamercolor{block body alerted}{fg=ink,bg=accent!8!white}
+\setbeamercolor{block title example}{fg=white,bg=accent2}
+\setbeamercolor{block body example}{fg=ink,bg=accent2!7!white}
+\setbeamercolor{section in toc}{fg=primary}
+\setbeamercolor{kpi}{fg=primary,bg=primary!6!white}
+
+\setbeamerfont{frametitle}{size=\Large,series=\bfseries}
+\setbeamerfont{framesubtitle}{size=\small}
+\setbeamerfont{footline}{size=\scriptsize}
+\setbeamerfont{block title}{size=\small,series=\bfseries}
+\setbeamerfont{section in toc}{size=\normalsize}
+
+% ---------------------------- 版式设置 ------------------------------
+\setbeamertemplate{navigation symbols}{}
+\setbeamersize{text margin left=0.9cm,text margin right=0.9cm}
+\setbeamertemplate{blocks}[rounded][shadow=false]
+\setbeamertemplate{section in toc}[sections numbered]
+\setbeamertemplate{footline}{}
+
+% ---------------------------- 代码样式 ------------------------------
+\lstdefinestyle{python}{
+  language=Python,
+  basicstyle=\ttfamily\scriptsize,
+  keywordstyle=\color{primary}\bfseries,
+  commentstyle=\color{muted}\itshape,
+  stringstyle=\color{accent!85!black},
+  backgroundcolor=\color{codebg},
+  frame=single,
+  rulecolor=\color{black!10},
+  framexleftmargin=5pt,
+  xleftmargin=7pt,
+  framexrightmargin=3pt,
+  showstringspaces=false,
+  breaklines=true,
+  columns=fullflexible,
+  keepspaces=true,
+  tabsize=4,
+  aboveskip=0.15em,
+  belowskip=0.1em,
+}
+\lstset{style=python}
+
+% ------------------------------ 图形 --------------------------------
+\tikzset{
+  layer/.style={
+    draw=primary!30, fill=primary!5, rounded corners=3pt,
+    minimum width=4.8cm, minimum height=0.82cm,
+    align=center, font=\small, inner sep=5pt
+  },
+  flow/.style={
+    -{Stealth[length=2.2mm,width=1.6mm]},
+    draw=primary!70, line width=0.8pt
+  },
+  stage/.style={
+    draw=primary!35, fill=primary!5, rounded corners=3pt,
+    minimum width=13.3cm, minimum height=0.58cm,
+    align=center, font=\scriptsize, inner sep=3pt
+  },
+  stagehl/.style={
+    draw=accent!50, fill=accent!9, rounded corners=3pt,
+    minimum width=13.3cm, minimum height=0.58cm,
+    align=center, font=\scriptsize, inner sep=3pt
+  },
+  stagen/.style={
+    draw=primary!30, fill=primary!4, rounded corners=2pt,
+    minimum width=8.35cm, minimum height=0.52cm,
+    align=center, font=\fontsize{6.6}{7.6}\selectfont, inner sep=2pt
+  },
+  leaf/.style={
+    draw=primary!30, fill=white, rounded corners=2pt,
+    minimum width=3.15cm, minimum height=1.15cm,
+    align=center, font=\scriptsize, inner sep=3pt
+  },
+  chain/.style={
+    draw=primary!25, fill=primary!4, rounded corners=2pt,
+    minimum width=5.35cm, minimum height=0.48cm,
+    align=center, font=\scriptsize, inner sep=2pt
+  },
+  chainhl/.style={
+    chain, draw=accent!45, fill=accent!8
+  },
+  arr/.style={
+    -{Stealth[length=1.7mm,width=1.3mm]},
+    draw=primary!60, line width=0.7pt
+  },
+  % ---- 类关系图样式 ----
+  cls/.style={
+    draw=primary!35, fill=white, rounded corners=2.5pt, align=center,
+    text width=8.4cm, minimum height=0.70cm, inner sep=3pt,
+    font=\fontsize{6.7}{8.2}\selectfont
+  },
+  clsmod/.style={cls, draw=primary!60, fill=primary!6},
+  clsnew/.style={cls, draw=accent!55, fill=accent!8},
+  side/.style={
+    draw=primary!30, fill=primary!4, rounded corners=2.5pt, align=center,
+    text width=2.35cm, minimum height=0.68cm, inner sep=2.5pt,
+    font=\fontsize{6.1}{7.4}\selectfont
+  },
+  rel/.style={
+    -{Stealth[length=1.8mm,width=1.3mm]},
+    draw=primary!60, line width=0.7pt
+  },
+  deleg/.style={
+    -{Stealth[length=1.8mm,width=1.3mm]},
+    draw=accent!80, line width=0.8pt, dashed
+  },
+  comp/.style={
+    -{Diamond[length=2.0mm,width=1.5mm]},
+    draw=primary!60, line width=0.7pt
+  },
+}
+
+\renewcommand{\arraystretch}{1.2}
+
+% 关键指标框
+\newcommand{\kpibox}[2]{%
+  \begin{beamercolorbox}[wd=\linewidth,sep=0.12cm,rounded=true]{kpi}%
+    \centering
+    {\fontsize{12}{15}\selectfont\bfseries #1}\par
+    \vspace{0.12em}
+    {\scriptsize #2}\par
+  \end{beamercolorbox}%
+}
+
+% 章节过渡页：#1 编号，#2 标题，#3 一句话主题，#4 本部分内容
+\newcommand{\sectionslide}[4]{%
+  \begin{frame}[plain]
+    \begin{tikzpicture}[remember picture,overlay]
+      \fill[pale] (current page.south west) rectangle (current page.north east);
+      \fill[primary] (current page.north west) rectangle ([xshift=0.22cm]current page.south west);
+      \fill[accent] ([xshift=0.22cm,yshift=-3.60cm]current page.north west)
+        rectangle ([yshift=-5.60cm]current page.north west);
+
+      % 右侧主线导览
+      \fill[primary!4, rounded corners=6pt]
+        ([xshift=10.55cm,yshift=-1.15cm]current page.north west)
+        rectangle ([xshift=15.25cm,yshift=-6.55cm]current page.north west);
+      \node[anchor=north west, text=muted, font=\fontsize{7}{8}\selectfont\bfseries]
+        at ([xshift=11.05cm,yshift=-1.55cm]current page.north west) {汇报主线};
+      \node[anchor=north east, text=accent, font=\fontsize{24}{24}\selectfont\bfseries]
+        at ([xshift=14.85cm,yshift=-1.42cm]current page.north west) {#1};
+      \draw[primary!15, line width=0.7pt]
+        ([xshift=11.12cm,yshift=-2.78cm]current page.north west) --
+        ([xshift=11.12cm,yshift=-5.95cm]current page.north west);
+      \foreach \i/\name in {%
+        1/系统理解,2/设计,3/实现,4/验证,5/总结}{%
+        \pgfmathsetmacro{\yy}{-2.10-\i*0.68}
+        \ifnum\i=#1\relax
+          \fill[accent] ([xshift=11.12cm,yshift=\yy cm]current page.north west) circle (2.2pt);
+          \node[anchor=west, text=primary, font=\scriptsize\bfseries]
+            at ([xshift=11.45cm,yshift=\yy cm]current page.north west) {\i\quad\name};
+        \else
+          \fill[primary!25] ([xshift=11.12cm,yshift=\yy cm]current page.north west) circle (1.4pt);
+          \node[anchor=west, text=primary!55, font=\scriptsize]
+            at ([xshift=11.45cm,yshift=\yy cm]current page.north west) {\i\quad\name};
+        \fi
+      }
+
+      % 左侧标题区
+      \draw[accent, line width=2.2pt]
+        ([xshift=1.30cm,yshift=-1.32cm]current page.north west) -- ++(1.20cm,0);
+      \node[anchor=north west, text=accent, font=\small\bfseries]
+        at ([xshift=1.30cm,yshift=-1.58cm]current page.north west) {PART #1\enspace/\enspace 05};
+      \node[anchor=north west, align=left, text width=9.0cm]
+        at ([xshift=1.30cm,yshift=-2.40cm]current page.north west) {%
+          {\color{primary}\fontsize{27}{33}\selectfont\bfseries #2}\\[0.55em]
+          {\color{muted}\fontsize{13}{18}\selectfont #3}
+        };
+
+      % 底部：本部分内容
+      \draw[primary!15, line width=0.7pt]
+        ([xshift=1.30cm,yshift=2.95cm]current page.south west) --
+        ([xshift=10.05cm,yshift=2.95cm]current page.south west);
+      \node[anchor=north west, align=left, text width=9.2cm]
+        at ([xshift=1.30cm,yshift=2.68cm]current page.south west) {%
+          {\color{primary}\scriptsize\bfseries 本部分内容}\\[0.30em]
+          {\color{muted}\scriptsize #4}
+        };
+      \node[anchor=south west, text=primary!45, font=\scriptsize]
+        at ([xshift=1.30cm,yshift=0.55cm]current page.south west)
+        {\ProjectName \ ·\ \ProjectTagline \ ·\ 阶段 3};
+    \end{tikzpicture}
+  \end{frame}
+}
+
+% =====================================================================
+\begin{document}
+
+% ------------------------------ 标题页 ------------------------------
+\begin{frame}[plain]
+  \begin{tikzpicture}[remember picture,overlay]
+    \fill[primary] (current page.south west) rectangle (current page.north east);
+
+    \node[anchor=north east, text=white!8!primary,
+          font=\fontsize{84}{84}\selectfont\bfseries]
+      at ([xshift=-0.8cm,yshift=-0.6cm]current page.north east) {OOP};
+    \draw[white!15!primary, line width=0.8pt]
+      ([xshift=-5.0cm,yshift=1.4cm]current page.north east) circle (1.9cm);
+    \fill[accent!30!primary]
+      ([xshift=-2.2cm,yshift=-2.1cm]current page.south east) circle (2.2cm);
+
+    \node[anchor=west, align=left, text width=0.80\paperwidth]
+      at ([xshift=1.3cm,yshift=1.0cm]current page.west) {%
+        {\color{accent!75!white}\small \CourseName · 阶段 3 结题研讨}\\[0.8em]
+        {\color{white}\fontsize{30}{36}\selectfont\bfseries\ProjectName}\\[0.3em]
+        {\color{white!80!primary}\Large\ProjectTagline}\\[0.8em]
+        {\color{accent}\rule{1.7cm}{2.4pt}}
+      };
+
+    \node[anchor=south west, align=left, text width=0.75\paperwidth]
+      at ([xshift=1.3cm,yshift=0.75cm]current page.south west) {%
+        {\color{white!85!primary}\small
+          汇报人：\Presenter \quad}\\[0.35em]
+        {\color{white!60!primary}\small
+          \Affiliation \quad|\quad \ReportDate}
+      };
+  \end{tikzpicture}
+\end{frame}
+
+% ------------------------------ 目录 --------------------------------
+\begin{frame}{目录}
+  \tableofcontents[hideallsubsections]
+\end{frame}
+
+% =====================================================================
+\section{系统理解}
+\sectionslide{01}{系统理解}{}
+  {检索链 \ ·\ 图表示}
+
+\begin{frame}{检索链}
+  \centering
+  \begin{tikzpicture}[
+      node distance=0.26cm,
+      every node/.style={font=\small},
+      stagen/.style={
+        draw=primary!70, fill=primary!6,
+        rounded corners=3pt,
+        text width=0.86\textwidth,
+        align=center,
+        inner sep=5pt,
+        minimum height=0.74cm
+      },
+      arr/.style={-{Latex[length=2.2mm]}, draw=primary!70, thick}
+    ]
+    \node[stagen] (s1) {\textbf{S1 路由} \ \texttt{\_route\_towers}：规则表 $\to$ 塔开关 + 召回预算};
+    \node[stagen, below=of s1] (s2) {\textbf{S2 分发} \ \texttt{\_dispatch\_towers}：按开关并行跑三塔};
+    \node[stagen, below=of s2] (s3) {\textbf{S3 塔内召回} \ 三路并行后融合排序};
+    \node[stagen, below=of s3] (s4) {\textbf{S4 合并} \ \texttt{\_build\_candidates}：各塔候选汇成全池，\\ min-max $\to$ 写入 \texttt{ce\_score}};
+    \node[stagen, below=0.42cm of s4] (s5)
+      {\textbf{S5--S7 裁剪层}：截尾去噪 $\to$ 跨塔仲裁，保留最优记忆 $\to$ 打包};
+    \node[stagen, below=of s5] (s6)
+      {\textbf{S8--S9 输出层}：统一重排 $\to$ 量化打分};
+
+    \foreach \a/\b in {s1/s2, s2/s3, s3/s4, s4/s5, s5/s6}
+      \draw[arr] (\a) -- (\b);
+  \end{tikzpicture}
+\end{frame}
+
+\begin{frame}{编排图：一个编排器，三类塔检索器}
+  \centering
+  \begin{tikzpicture}[
+      umlc/.style={draw=primary!45, fill=white, rounded corners=2pt, align=center,
+        inner sep=2.3pt, font=\fontsize{6.0}{7.1}\selectfont},
+      urel/.style={-{Stealth[length=1.7mm,width=1.3mm]}, draw=primary!65, line width=0.6pt},
+      ucompw/.style={{Diamond[length=2.1mm,width=1.5mm]}-{Stealth[length=1.7mm,width=1.3mm]}, draw=primary!65, line width=0.6pt},
+      ucomp/.style={-{Diamond[length=2.1mm,width=1.5mm]}, draw=primary!65, line width=0.6pt},
+      lbl/.style={font=\fontsize{5.4}{6.2}\selectfont, text=primary!75, inner sep=1pt, fill=white}
+    ]
+    \node[umlc] (ttr) at (7.1,5.75) {\begin{tabular}{@{}c@{}}\textbf{TripleTowerRetriever}\\[1pt]\hline\\[-5pt]- semantic\_graph : SemanticGraph\\ + search() · tri\_tower\_search\_quantification()\end{tabular}};
+    \node[umlc] (h) at (3.0,4.0) {\begin{tabular}{@{}c@{}}\textbf{HierarchicalRetriever}\\[1pt]\hline\\[-5pt]+ hierarchical\_search()\end{tabular}};
+    \node[umlc] (g) at (7.5,4.0) {\begin{tabular}{@{}c@{}}\textbf{EntityRelationGraphRetriever}\\[1pt]\hline\\[-5pt]+ entity\_relation\_search()\end{tabular}};
+    \node[umlc] (e) at (12.0,4.0) {\begin{tabular}{@{}c@{}}\textbf{EpisodicMemoryRetriever}\\[1pt]\hline\\[-5pt]+ episodic\_search()\end{tabular}};
+    \node[umlc] (pruner) at (4.6,2.05) {\begin{tabular}{@{}c@{}}\textbf{CascadeConfidencePruner}\\[1pt]\hline\\[-5pt]+ prune(candidates) : CascadePruneResult\end{tabular}};
+    \node[umlc] (rerank) at (10.9,2.05) {\begin{tabular}{@{}c@{}}\textbf{RerankerManager}\\[1pt]\hline\\[-5pt]+ rerank(query, chunks)\end{tabular}};
+    \node[umlc] (chunk) at (4.6,0.7) {\begin{tabular}{@{}c@{}}\textbf{EnhancedCandidateChunk}\\[1pt]\hline\\[-5pt]text · ce\_score · tower\_source\end{tabular}};
+    \node[umlc] (models) at (10.9,0.7) {\begin{tabular}{@{}c@{}}\textbf{BAAI / Qwen / Jina}\\[1pt]\hline\\[-5pt]重排模型（按名加载）\end{tabular}};
+
+    \draw[ucompw] (ttr.west) -- (h.north);
+    \draw[ucompw] (ttr.south) -- (g.north);
+    \draw[ucompw] (ttr.east) -- (e.north);
+    \draw[urel] (ttr.south west) -- node[lbl, right, pos=0.72]{每次调用新建} (pruner.north);
+    \draw[urel] (ttr.south east) -- node[lbl, left, pos=0.72]{共享重排器} (rerank.north);
+    \draw[urel] (pruner.south) -- node[lbl, right]{消费} (chunk.north);
+    \draw[ucomp] (models.north) -- node[lbl, right]{按名持有} (rerank.south);
+  \end{tikzpicture}
+
+  \par\vspace{0.15em}
+  {\scriptsize
+    {\color{primary!70}$\blacklozenge$} 组合 / 创建 \quad
+    {\color{primary!70}$\rightarrow$} 调用 / 持有 \quad
+    {\color{muted}}\\[0.12em]
+    {\color{muted} 三塔由 \texttt{create\_*\_retriever(semantic\_graph)} 构造，互不调用；裁剪器每次调用由 \texttt{create\_cascade\_pruner} 新建；S8 重排委托 \texttt{SemanticGraph} 缓存的 \texttt{MultiRetriever}。}
+  }
+\end{frame}
+
+\begin{frame}{存储与检索图：图、记忆与三路后端}
+  \centering
+  \begin{tikzpicture}[
+      umlc/.style={draw=primary!45, fill=white, rounded corners=2pt, align=center,
+        inner sep=2.3pt, font=\fontsize{6.0}{7.1}\selectfont},
+      umla/.style={umlc, draw=primary!70, fill=primary!6, dashed},
+      urel/.style={-{Stealth[length=1.7mm,width=1.3mm]}, draw=primary!65, line width=0.6pt},
+      uinh/.style={-{Triangle[open,length=2.0mm,width=1.7mm]}, draw=primary!65, line width=0.6pt},
+      ucomp/.style={-{Diamond[length=2.1mm,width=1.5mm]}, draw=primary!65, line width=0.6pt},
+      ucompw/.style={{Diamond[length=2.1mm,width=1.5mm]}-{Stealth[length=1.7mm,width=1.3mm]}, draw=primary!65, line width=0.6pt},
+      udep/.style={-{Stealth[length=1.7mm,width=1.3mm]}, draw=primary!65, line width=0.6pt, dashed},
+      lbl/.style={font=\fontsize{5.4}{6.2}\selectfont, text=primary!75, inner sep=1pt, fill=white}
+    ]
+    \node[umlc] (sg) at (7.2,5.55) {\begin{tabular}{@{}c@{}}\textbf{SemanticGraph}\\[1pt]\hline\\[-5pt]- semantic\_map · rx\_graph · \_multi\_retriever\\ + add\_relationship()\\ + search\_graph\_nodes() · get\_multi\_retriever()\end{tabular}};
+    \node[umla] (ri) at (2.9,5.55) {\textbf{RetrievalInterface}（ABC）};
+    \node[umlc] (sm) at (2.9,3.75) {\begin{tabular}{@{}c@{}}\textbf{SemanticMap}\\[1pt]\hline\\[-5pt]- memory\_units : Dict[uid, MemoryUnit]\\ - memory\_spaces : Dict[name, MemorySpace]\\ - faiss\_index\\ + add\_unit() · batch\_add\_units() · delete\_unit()\end{tabular}};
+    \node[umla] (mri) at (12.0,5.55) {\textbf{MultiRetrievalInterface}（ABC）};
+    \node[umlc] (mr) at (11.4,3.75) {\begin{tabular}{@{}c@{}}\textbf{MultiRetriever}\\[1pt]\hline\\[-5pt]- retrieval\_source : SemanticGraph | SemanticMap\\ - retrievers : Dict[method, BaseRetriever]\\ + smart\_search() · \_execute\_reranking()\end{tabular}};
+    \node[umlc] (memunit) at (1.7,2.1) {\begin{tabular}{@{}c@{}}\textbf{MemoryUnit}\\[1pt]\hline\\[-5pt]uid · raw\_data\\ metadata · embedding\end{tabular}};
+    \node[umlc] (memspace) at (4.05,2.1) {\begin{tabular}{@{}c@{}}\textbf{MemorySpace}\\[1pt]\hline\\[-5pt]- \_unit\_uids · \_children\\ + add\_unit()\end{tabular}};
+    \node[umlc] (base) at (11.4,2.05) {\begin{tabular}{@{}c@{}}\textbf{BaseRetriever}（ABC）\\[1pt]\hline\\[-5pt]+ search(query, top\_k, **kwargs)\\ + get\_method\_type() : RetrievalMethod\end{tabular}};
+    \node[umlc] (b1) at (8.4,0.55) {\textbf{BM25}\\\textbf{Retriever}};
+    \node[umlc] (b2) at (10.05,0.55) {\textbf{SPLADE}\\\textbf{Retriever}};
+    \node[umlc] (b3) at (11.7,0.55) {\textbf{Cosine}\\\textbf{Adapter}};
+    \node[umlc] (b4) at (13.35,0.55) {\textbf{Graph}\\\textbf{Retriever}};
+
+    \draw[ucompw] (sg.south) -- ([xshift=1.3cm]sm.north);
+    \draw[urel] (sg.south east) -- node[lbl, above, pos=0.5]{懒加载} (mr.north);
+    \draw[ucomp] (memunit.north) -- (memunit.north |- sm.south);
+    \draw[ucomp] (memspace.north) -- (memspace.north |- sm.south);
+    \draw[udep] (sm.north) -- node[lbl, left]{实现} (ri.south);
+    \draw[udep] (mr.north east) -- (mri.south west);
+    \draw[ucomp] (base.north) -- node[lbl, right]{retrievers[method]} (mr.south);
+    \foreach \b in {b1,b2,b3,b4} \draw[uinh] (\b.north) -- (base.south);
+  \end{tikzpicture}
+
+  \par\vspace{0.15em}
+  {\scriptsize
+    {\color{primary!70}$\blacklozenge$} 组合 \quad
+    {\color{primary!70}$\triangleleft$} 继承 \quad
+    {\color{primary!70}$\dashrightarrow$} 接口实现 \quad
+    {\color{primary!70}$\rightarrow$} 获取 / 调用 \quad
+    {\color{muted}}\\[0.12em]
+    {\color{muted} \texttt{SemanticGraph} 组合持有 \texttt{SemanticMap} 与 rustworkx 有向图；\texttt{MultiRetriever} 的 \texttt{retrieval\_source} 指向 Graph 或 Map，由 \texttt{get\_multi\_retriever()} 懒加载；融合与重排调用 \texttt{ScoreFusion} / \texttt{RerankerManager}。}
+  }
+\end{frame}
+
+% =====================================================================
+\section{设计}
+\sectionslide{02}{设计}{}
+  {优化链 \ ·\ 建模 \ ·\ 新增对象与关系图}
+
+\begin{frame}{检索链（优化版）}
+  \centering
+  \begin{tikzpicture}[
+      node distance=0.20cm,
+      new/.style={draw=accent!70, fill=accent!10, rounded corners=2.5pt,
+        text width=0.75\textwidth, align=center,
+        font=\fontsize{8.8}{10.3}\selectfont, inner sep=3.6pt,
+        minimum height=1.02cm},
+      old/.style={draw=primary!25, fill=primary!4, rounded corners=2.5pt,
+        text width=0.75\textwidth, align=center,
+        font=\fontsize{8.8}{10.3}\selectfont, inner sep=3.6pt,
+        minimum height=0.76cm, text=primary!70},
+      arr/.style={-{Latex[length=2.2mm]}, draw=primary!60, thick}
+    ]
+    \node[new] (n1) {\textcolor{accent}{\bfseries ① 约束推断}\quad\textbf{根据查询生成约束条件}\\
+      {\fontsize{8.0}{9.4}\selectfont 规则/空间抽取 $\to$ 两道闸门 $\to$ \texttt{QueryConstraints}}};
+
+    \node[new, below=of n1] (n2) {\textcolor{accent}{\bfseries ② 路由（改）}\quad\textbf{按约束形态分五支}\\
+      none / space\_only / empty / too\_broad / filtered};
+
+    \node[new, below=of n2] (n3) {\textcolor{accent}{\bfseries ③ 塔内（改）}\quad\textbf{候选集下推}\\
+      \texttt{candidate\_uids} $\cap$ 本塔空间 $\to$ 三路只在候选子集内打分};
+
+    \node[old, below=of n3] (n4) {\textbf{S4 合并归一（原样）}\quad 全池 min-max $\to$ 写入 \texttt{ce\_score}};
+    \node[old, below=of n4] (n5) {\textbf{S5--S7 裁剪（原样）}\quad MAD 截尾 $\to$ 跨塔仲裁 $\to$ MMR 打包};
+    \node[old, below=of n5] (n6) {\textbf{S8--S9 输出（原样）}\quad 统一重排 $\to$ 量化打分};
+
+    \foreach \a/\b in {n1/n2, n2/n3, n3/n4, n4/n5, n5/n6}
+      \draw[arr] (\a) -- (\b);
+  \end{tikzpicture}
+
+  \vspace{0.14cm}
+  {\fontsize{8.4}{10.1}\selectfont
+    \textcolor{accent}{\rule{8pt}{8pt}} 新增或改动 \qquad
+    \textcolor{primary!30}{\rule{8pt}{8pt}} 原样执行}
+\end{frame}
+
+\begin{frame}{建模：两层，中间用一个值对象隔开}
+  \begin{block}{三条建模原则}
+    \scriptsize
+    \begin{itemize}\setlength{\itemsep}{1pt}
+      \item \textbf{值对象隔离}：约束条件与候选集不可变；下游只认 UID 集合。
+      \item \textbf{策略多态}：约束与索引均为策略族，新增类型不改调度代码。
+      \item \textbf{组合优于继承}：不继承职责过重的 \texttt{SemanticMap}，不派生索引子类。
+    \end{itemize}
+  \end{block}
+
+  \vspace{0.06cm}
+  \centering
+  \begin{tikzpicture}[node distance=0.20cm]
+    \node[stage, minimum width=14.1cm] (top)
+      {\texttt{search} $\to$ \textbf{ConstraintInferrer（约束推断器）} $\to$ \textbf{QueryConstraints（约束条件）}};
+
+    \node[stage, below=0.12cm of top, minimum width=11.2cm, minimum height=0.42cm,
+          fill=accent!8, draw=accent!45] (gate1)
+      {{\color{accent}\textbf{闸门 A}}：置信度 $<0.7$ $\to$ 约束作废，走原路由};
+
+    \node[leaf, below=0.12cm of gate1, xshift=-5.15cm, text width=2.95cm, minimum width=3.0cm, font=\fontsize{6.9}{8.6}\selectfont, align=center, minimum height=1.10cm] (r1)
+      {\textbf{MetadataConstraint}\\\textbf{Resolver（属性）}\\哈希索引};
+    \node[leaf, below=0.12cm of gate1, xshift=-1.72cm, text width=2.95cm, minimum width=3.0cm, font=\fontsize{6.9}{8.6}\selectfont, align=center, minimum height=1.10cm] (r2)
+      {\textbf{TimeRangeConstraint}\\\textbf{Resolver（时间）}\\归一化，排序索引};
+    \node[leaf, below=0.12cm of gate1, xshift=1.72cm, text width=2.95cm, minimum width=3.0cm, font=\fontsize{6.9}{8.6}\selectfont, align=center, minimum height=1.10cm] (r3)
+      {\textbf{RelationConstraint}\\\textbf{Resolver（关系）}\\图上限深 BFS};
+    \node[leaf, below=0.12cm of gate1, xshift=5.15cm, text width=2.95cm, minimum width=3.0cm, font=\fontsize{6.9}{8.6}\selectfont, align=center, minimum height=1.10cm] (r4)
+      {\textbf{SpaceConstraint}\\\textbf{Resolver（空间）}\\MemorySpace 成员};
+
+    \node[stage, below=0.14cm of r2, xshift=1.77cm, minimum width=7.5cm] (cand)
+      {\textbf{CandidateSet}：frozenset[uid] + selectivity + intersect / union / difference};
+
+    \node[stage, below=0.12cm of cand, minimum width=14.1cm, align=center] (gate2)
+      {{\color{accent}\textbf{闸门 B}}：selectivity $>0.8$ $\to$ 不下推，保留候选集后置校验\\
+       \textbf{分支}：空集 $\to$ 短路；仅空间 $\to$ \texttt{space\_names}；其余 $\to$ 下推};
+
+    \node[stage, below=0.12cm of gate2, minimum width=14.1cm, fill=accent!8, draw=accent!45] (retr)
+      {\textbf{MultiRetriever.smart\_search}：三路并发 $\leftarrow$ \texttt{candidate\_uids} $\cap$ 本塔空间};
+
+    \draw[arr] (top.south) -- (gate1.north);
+    \foreach \r in {r1,r2,r3,r4} \draw[arr] (gate1.south) -- (\r.north);
+    \foreach \r in {r1,r2,r3,r4} \draw[arr] (\r.south) -- (cand.north);
+    \draw[arr] (cand) -- (gate2);
+    \draw[arr] (gate2) -- (retr);
+  \end{tikzpicture}
+\end{frame}
+
+% =====================================================================
+\begin{frame}{新增对象总表：五组，只通过值对象与契约耦合}
+  \centering
+  \footnotesize
+  \renewcommand{\arraystretch}{1.45}
+  \setlength{\tabcolsep}{5pt}
+  \begin{tabular}{@{}>{\raggedright\arraybackslash}p{1.35cm}
+                    >{\raggedright\arraybackslash}p{5.55cm}
+                    >{\raggedright\arraybackslash}p{6.6cm}@{}}
+    \toprule
+    \textbf{组} & \textbf{关键对象} & \textbf{职责与边界} \\
+    \midrule
+    值对象 & \texttt{QueryConstraints}\newline
+             \texttt{CandidateSet}\newline
+             \texttt{ConstraintExecutionPlan}
+      & 只读数据；跨层只传这些值对象，下游只认 UID 集合 \\
+    解析策略 & \texttt{BaseConstraintResolver}（ABC）\newline
+               {\color{muted}属性 · 时间 · 关系 · 空间四个实现}
+      & 每类约束一个策略，统一输出 \texttt{CandidateSet} \\
+    索引 & \texttt{RelationTypeIndex}\newline
+           \texttt{MetadataIndex}
+      & 只回答“哪些 uid 满足条件”，不排序、不打分 \\
+    \bottomrule
+  \end{tabular}
+
+  \vspace{0.35cm}
+  \begin{block}{}
+    \small 两个索引都由既有存储组合持有：\texttt{MetadataIndex} 归 \texttt{SemanticMap}，
+    \texttt{RelationTypeIndex} 归 \texttt{SemanticGraph}，随增删同步。
+  \end{block}
+\end{frame}
+
+\begin{frame}{新增对象总表：五组，只通过值对象与契约耦合}
+  \centering
+  \footnotesize
+  \renewcommand{\arraystretch}{1.45}
+  \setlength{\tabcolsep}{5pt}
+  \begin{tabular}{@{}>{\raggedright\arraybackslash}p{1.35cm}
+                    >{\raggedright\arraybackslash}p{5.55cm}
+                    >{\raggedright\arraybackslash}p{6.6cm}@{}}
+    \toprule
+    \textbf{组} & \textbf{关键对象} & \textbf{职责与边界} \\
+    \midrule
+    调度 & \texttt{ConstraintAwarePlanner}\newline \texttt{FallbackPolicy}
+      & 求交、按选择率决定下推、失败时回退 \\
+    推断 & \texttt{ConstraintInferrer}\newline \texttt{InferenceSchema} · \texttt{InferredConstraints}
+      & 从查询中抽取约束；记录置信度与丢弃原因 \\
+    \bottomrule
+  \end{tabular}
+
+  \vspace{0.35cm}
+  \begin{block}{协作方式}
+    \small 推断只产出 \texttt{QueryConstraints}；Planner 消费它，调用 Resolver 与索引，
+    产出 \texttt{CandidateSet}；塔链只收 \texttt{candidate\_uids}。
+  \end{block}
+\end{frame}
+
+\begin{frame}{约束层图：值对象、解析器与调度}
+  \centering
+  \begin{tikzpicture}[
+      umlc/.style={draw=primary!45, fill=white, rounded corners=2pt, align=center,
+        inner sep=2.3pt, font=\fontsize{6.0}{7.1}\selectfont},
+      umln/.style={umlc, draw=accent!65, fill=accent!8},
+      umla/.style={umlc, draw=primary!70, fill=primary!6, dashed},
+      urel/.style={-{Stealth[length=1.7mm,width=1.3mm]}, draw=primary!65, line width=0.6pt},
+      uinh/.style={-{Triangle[open,length=2.0mm,width=1.7mm]}, draw=primary!65, line width=0.6pt},
+      ucomp/.style={-{Diamond[length=2.1mm,width=1.5mm]}, draw=primary!65, line width=0.6pt},
+      udep/.style={-{Stealth[length=1.7mm,width=1.3mm]}, draw=accent!80, line width=0.6pt, dashed},
+      lbl/.style={font=\fontsize{5.4}{6.2}\selectfont, text=primary!75, inner sep=1pt, fill=white}
+    ]
+    % ---- 推断 ----
+    \node[umln] (inf) at (1.95,5.45) {\begin{tabular}{@{}c@{}}\textbf{ConstraintInferrer}\\[1pt]\hline\\[-5pt]+ infer(query, schema)\end{tabular}};
+    \node[umlc] (schema) at (0.95,4.0) {\textbf{InferenceSchema}};
+    \node[umlc] (inferred) at (3.2,4.0) {\begin{tabular}{@{}c@{}}\textbf{InferredConstraints}\\[1pt]\hline\\[-5pt]confidence \\ dropped\end{tabular}};
+    % ---- 值对象 ----
+    \node[umlc] (qc) at (2.35,2.65) {\begin{tabular}{@{}c@{}}\textbf{QueryConstraints}\\[1pt]\hline\\[-5pt]metadata\_filters · space\_names\\ time\_range · relation\\[1pt]+ is\_empty()\end{tabular}};
+    \node[umlc] (tr) at (1.0,1.1) {\begin{tabular}{@{}c@{}}\textbf{TimeRange}\\[1pt]\hline\\[-5pt]start · end\end{tabular}};
+    \node[umlc] (rc) at (3.65,1.1) {\begin{tabular}{@{}c@{}}\textbf{RelationConstraint}\\[1pt]\hline\\[-5pt]seed\_uids · direction\end{tabular}};
+    % ---- 调度 ----
+    \node[umln] (plan) at (7.45,5.45) {\begin{tabular}{@{}c@{}}\textbf{ConstraintAwarePlanner}\\[1pt]\hline\\[-5pt]+ plan(constraints)\end{tabular}};
+    \node[umln] (fb) at (10.5,5.45) {\begin{tabular}{@{}c@{}}\textbf{FallbackPolicy}\\[1pt]\hline\\[-5pt]return\_empty\\ drop\_constraint\end{tabular}};
+    \node[umln] (ep) at (12.9,5.45) {\begin{tabular}{@{}c@{}}\textbf{Constraint}\\\textbf{ExecutionPlan}\\[1pt]\hline\\[-5pt]mode · selectivity\\ dropped\end{tabular}};
+    % ---- 产出与解析器 ----
+    \node[umlc] (cs) at (10.05,3.8) {\begin{tabular}{@{}c@{}}\textbf{CandidateSet}\\[1pt]\hline\\[-5pt]uids · selectivity\\[1pt]+ intersect() · union()\\ + difference()\end{tabular}};
+    \node[umla] (base) at (6.85,2.15) {\begin{tabular}{@{}c@{}}\textbf{\textit{BaseConstraintResolver}}\\[1pt]\hline\\[-5pt]+ resolve() : CandidateSet\end{tabular}};
+    \node[umln] (r1) at (6.0,0.7) {\textbf{Metadata}\\\textbf{Constraint}\\\textbf{Resolver}};
+    \node[umln] (r2) at (7.6,0.7) {\textbf{TimeRange}\\\textbf{Constraint}\\\textbf{Resolver}};
+    \node[umln] (r3) at (9.2,0.7) {\textbf{Relation}\\\textbf{Constraint}\\\textbf{Resolver}};
+    \node[umln] (r4) at (10.8,0.7) {\textbf{Space}\\\textbf{Constraint}\\\textbf{Resolver}};
+
+    \draw[urel] (inf.south) -- (schema.north);
+    \draw[urel] (inf.south east) -- (inferred.north);
+    \draw[udep] (inferred.south) -- node[lbl, right]{产出} (qc.north);
+    \draw[urel] (qc.east) -- node[lbl, above right, pos=0.5]{消费} (plan.west);
+    \draw[ucomp] (tr.north) -- node[lbl, right]{组合} (tr.north |- qc.south);
+    \draw[ucomp] (rc.north) -- node[lbl, right]{组合} (rc.north |- qc.south);
+    \draw[urel] (plan.east) -- node[lbl, above]{组合} (fb.west);
+    \draw[urel] (plan.north) -- ++(0,0.32) -| node[lbl, above, pos=0.25]{产出 Plan} (ep.north);
+    \draw[urel] (plan.south) -- node[lbl, left, pos=0.55]{依赖抽象 · 按叶子构造} (base.north);
+    \draw[urel] (plan.south east) -- node[lbl, above right]{产出} (cs.north);
+    \draw[udep] (base.north east) -- node[lbl, right, pos=0.45]{产出} (cs.south west);
+    \foreach \r in {r1,r2,r3,r4} \draw[uinh] (\r.north) -- (base.south);
+  \end{tikzpicture}
+
+  \par\vspace{0.15em}
+  {\scriptsize
+    {\color{accent}$\blacklozenge$} 组合 \quad
+    {\color{primary!70}$\triangleleft$} 继承 \quad
+    {\color{primary!70}$\rightarrow$} 关联 / 产出 \quad
+    {\color{accent}$\dashrightarrow$} 依赖 \quad
+    {\color{muted}橙 = 新增，虚线框 = 抽象类}\\[0.12em]
+    {\color{muted} Resolver 只产出 \texttt{CandidateSet}；Planner 按声明的叶子组装 Resolver，不认识具体类；值对象只读、不可变。}
+  }
+\end{frame}
+
+\begin{frame}{集成图：既有类与新增类的关系}
+  \centering
+  \begin{tikzpicture}[
+      umlc/.style={draw=primary!45, fill=white, rounded corners=2pt, align=center,
+        inner sep=2.3pt, font=\fontsize{6.0}{7.1}\selectfont},
+      umln/.style={umlc, draw=accent!65, fill=accent!8},
+      umlm/.style={umlc, draw=primary!70, fill=primary!6},
+      urel/.style={-{Stealth[length=1.7mm,width=1.3mm]}, draw=primary!65, line width=0.6pt},
+      ucomp/.style={-{Diamond[length=2.1mm,width=1.5mm]}, draw=primary!65, line width=0.6pt},
+      lbl/.style={font=\fontsize{5.4}{6.2}\selectfont, text=primary!75, inner sep=1pt, fill=white}
+    ]
+    \node[umlm] (ttr) at (7.1,5.45) {\begin{tabular}{@{}c@{}}\textbf{TripleTowerRetriever}\ \ {\color{muted}\footnotesize（改造）}\\[1pt]\hline\\[-5pt]+ search(query, constraints=None)\end{tabular}};
+    \node[umln] (inf) at (1.95,4.0) {\begin{tabular}{@{}c@{}}\textbf{ConstraintInferrer}\ \ {\color{muted}\footnotesize（新增）}\\[1pt]\hline\\[-5pt]+ infer(query, schema)\end{tabular}};
+    \node[umln] (plan) at (6.75,4.0) {\begin{tabular}{@{}c@{}}\textbf{ConstraintAwarePlanner}\ \ {\color{muted}\footnotesize（新增）}\\[1pt]\hline\\[-5pt]+ plan(constraints)\end{tabular}};
+    \node[umlm] (pruner) at (11.75,4.0) {\begin{tabular}{@{}c@{}}\textbf{CascadeConfidence}\\\textbf{Pruner}\ \ {\color{muted}\footnotesize（改造）}\\[1pt]\hline\\[-5pt]+ use\_raw\_score : bool\end{tabular}};
+    \node[umlc] (mr) at (2.15,2.35) {\begin{tabular}{@{}c@{}}\textbf{MultiRetriever}\ \ {\color{muted}\footnotesize（零修改）}\\[1pt]\hline\\[-5pt]+ search(candidate\_uids,\\ space\_names)\end{tabular}};
+    \node[umlc] (be) at (2.15,0.9) {\textbf{BM25 · SPLADE · Cosine}};
+    \node[umlm] (sg) at (7.4,2.3) {\begin{tabular}{@{}c@{}}\textbf{SemanticGraph}\ \ {\color{muted}\footnotesize（改造）}\\[1pt]\hline\\[-5pt]+ add\_relationship()\\ + search\_constrained()\end{tabular}};
+    \node[umlm] (sm) at (11.9,2.3) {\begin{tabular}{@{}c@{}}\textbf{SemanticMap}\ \ {\color{muted}\footnotesize（改造）}\\[1pt]\hline\\[-5pt]+ add\_unit() · batch\_add\_units()\\ + delete\_unit()\end{tabular}};
+    \node[umln] (rti) at (7.4,0.75) {\begin{tabular}{@{}c@{}}\textbf{RelationTypeIndex}\ \ {\color{muted}\footnotesize（新增）}\\[1pt]\hline\\[-5pt]+ edges\_of(type)\end{tabular}};
+    \node[umln] (mi) at (11.9,0.75) {\begin{tabular}{@{}c@{}}\textbf{MetadataIndex}\ \ {\color{muted}\footnotesize（新增）}\\[1pt]\hline\\[-5pt]+ lookup(filters) $\to$ CandidateSet\\ + register\_fields()\end{tabular}};
+
+    \draw[urel] (ttr.west) -- node[lbl, above, pos=0.45]{auto · 推断} (inf.north);
+    \draw[urel] (ttr.south) -- node[lbl, right]{filtered · 求解} (plan.north);
+    \draw[urel] (ttr.east) -- node[lbl, above]{use\_raw\_score} (pruner.north);
+    \draw[urel] (ttr.south west) -- node[lbl, above left, pos=0.14]{candidate\_uids 透传} (mr.north east);
+    \draw[urel] (mr.south) -- node[lbl, right]{零修改} (be.north);
+    \draw[urel] (plan.south) -- node[lbl, right]{组合注入} (sg.north);
+    \draw[ucomp] (sm.west) -- node[lbl, above]{组合} (sg.east);
+    \draw[ucomp] (rti.north) -- node[lbl, right]{关系同步} (sg.south);
+    \draw[ucomp] (mi.north) -- node[lbl, right]{增删同步} (sm.south);
+  \end{tikzpicture}
+
+  \par\vspace{0.15em}
+  {\scriptsize
+    {\color{accent}$\blacklozenge$} 组合 \quad
+    {\color{primary!70}$\rightarrow$} 调用 / 透传 \quad
+    {\color{accent}$\rightarrow$} 新增注入 \quad
+    {\color{muted}橙 = 新增，蓝灰 = 改造，白 = 原样}\\[0.12em]
+    {\color{muted} \texttt{MultiRetriever} 与三路后端不改签名；\texttt{SemanticGraph.search\_constrained} 是门面，委托 \texttt{TripleTowerRetriever}；\texttt{MetadataIndex} 按字段持有 \texttt{HashIndex / SortedIndex}（\texttt{BaseIndex} 策略族）。}
+  }
+\end{frame}
+
+\begin{frame}{关系总图：一个查询穿过哪些对象}
+  \centering
+  \begin{tikzpicture}[node distance=0.22cm]
+    % 左列：既有对象如何参与
+    \node[side] (sg) at (2.20,7.05) {\textbf{SemanticGraph}\\{\fontsize{5.7}{6.8}\selectfont 统一入口 · 关系图}};
+    \node[side] (sm) at (2.20,5.86) {\textbf{SemanticMap}\\{\fontsize{5.7}{6.8}\selectfont 数据 + 索引}};
+    \node[side] (sp) at (2.20,3.42) {\textbf{MemorySpace}\\{\fontsize{5.7}{6.8}\selectfont 成员归属}};
+
+    % 主链：约束如何进入检索
+    \node[clsmod] (n1) at (8.75,7.05)
+      {\textbf{TripleTowerRetriever}（既有，改造）\ \ 入口接受 \texttt{constraints}，编排 S1--S9};
+    \node[clsnew, below=0.22cm of n1] (n2)
+      {\textbf{ConstraintInferrer} $\to$ \textbf{QueryConstraints}\ \ 规则抽取 + schema 绑定 + 两道闸门};
+    \node[clsnew, below=0.22cm of n2] (n3)
+      {\textbf{ConstraintAwarePlanner}\ \ 求交 / 选择率调度 / 有界扩池 / 回退（组合 \textbf{FallbackPolicy}）};
+    \node[clsnew, below=0.22cm of n3] (n4)
+      {\textbf{BaseConstraintResolver}（ABC）\ \ 属性 · 时间 · 关系 · 空间四个实现};
+    \node[clsnew, below=0.22cm of n4] (n5)
+      {\textbf{CandidateSet}（值对象）\ \ frozenset[uid] + source + selectivity};
+    \node[clsmod, below=0.22cm of n5] (n6)
+      {\textbf{塔内下推}：\texttt{candidate\_uids} $\cap$ 本塔空间 $\to$ S4--S9（原样）};
+
+    % 短边：既有对象如何参与
+    \draw[deleg] (sg.east) -- node[above, font=\fontsize{5.8}{6.6}\selectfont, text=accent]{委托} (n1.west);
+    \draw[rel] (sm.east) -- node[above, font=\fontsize{5.8}{6.6}\selectfont]{注入} ($(n4.west)+(0,0.30)$);
+    \draw[rel] (sp.east) -- node[above, font=\fontsize{5.8}{6.6}\selectfont]{读取} ($(n4.west)+(0,-0.30)$);
+
+    % 主链竖直边
+    \foreach \a/\b in {n1/n2,n2/n3,n3/n4,n4/n5,n5/n6}
+      \draw[rel] (\a) -- (\b);
+
+    % 候选集回填到入口
+    \draw[deleg] (n6.east) -- ++(1.05,0) |- (n1.east);
+    \node[rotate=90, anchor=south, text=accent, font=\fontsize{5.9}{6.8}\selectfont]
+      at (14.28,4.05) {candidate\_uids 回填};
+  \end{tikzpicture}
+
+  \vspace{0.04cm}
+  {\scriptsize
+    {\color{accent}$\blacklozenge$}\ 新增或改造 \quad
+    {\color{primary!60}$\blacklozenge$}\ 既有、参与链路 \quad
+    {\color{primary!60}$\rightarrow$}\ 调用/依赖 \quad
+    {\color{accent}$\dashrightarrow$}\ 委托或回填\\[0.15em]
+    \textbf{组合（has-a）}：\texttt{SemanticMap} 持有 \texttt{MetadataIndex}，\texttt{SemanticGraph} 持有
+    \texttt{RelationTypeIndex}；索引随存储增删同步，但不继承存储主类。}
+\end{frame}
+
+% =====================================================================
+\section{实现}
+\sectionslide{03}{实现}{}
+  {约束层如何落地 \ ·\ 关系原则与对接}
+
+\begin{frame}{实现总览：约束层如何落地}
+  \begin{columns}[T]
+    \begin{column}{0.48\textwidth}
+      \begin{block}{新增与改动}
+        \small
+        15 个新模块、4 个既有文件改动，三类检索后端 0 行修改。\\
+        新增对象按五组组织（值对象、解析策略、索引、调度、推断），另加布尔表达式层（OR / NOT），默认关闭：不传 expression 不生效。
+      \end{block}
+    \end{column}
+    \begin{column}{0.48\textwidth}
+      \begin{block}{主线改造}
+        \small
+        \texttt{TripleTowerRetriever} 入口接收 \texttt{constraints}，五分支上下文进入塔链；
+        按塔求交并关闭空塔。
+      \end{block}
+      \begin{block}{兼容性}
+        \small
+        \texttt{constraints=None} 走原路由，输出与原版逐字节一致。
+      \end{block}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{三条关系原则：组合、多态、依赖}
+  \centering
+  \footnotesize
+  \renewcommand{\arraystretch}{1.5}
+  \setlength{\tabcolsep}{5pt}
+  \begin{tabular}{@{}>{\raggedright\arraybackslash}p{1.9cm}
+                    >{\raggedright\arraybackslash}p{5.4cm}
+                    >{\raggedright\arraybackslash}p{6.1cm}@{}}
+    \toprule
+    \textbf{原则} & \textbf{在本项目里} & \textbf{为什么这样定} \\
+    \midrule
+    组合
+      & \texttt{SemanticMap} 里放一个 \texttt{MetadataIndex}\newline
+        \texttt{SemanticGraph} 里放一个 \texttt{RelationTypeIndex}
+      & 索引是存储的一部分，增删记忆时跟着更新；不继承存储类，免得两者生命周期绑死 \\
+    多态
+      & \texttt{BaseConstraintResolver} 有 4 个子类\newline
+        {\color{muted}\footnotesize 属性、时间、关系、空间}
+      & 调度器按约束类型选用子类，不认识具体类；新增一种约束，只要加一个子类 \\
+    \bottomrule
+  \end{tabular}
+
+  \vspace{0.35cm}
+  \begin{block}{}
+    \small 共同点：新增索引或约束时，只加新类，不改存储类，也不改调度器。
+  \end{block}
+\end{frame}
+
+\begin{frame}{三条关系原则：组合、多态、依赖}
+  \centering
+  \footnotesize
+  \renewcommand{\arraystretch}{1.5}
+  \setlength{\tabcolsep}{5pt}
+  \begin{tabular}{@{}>{\raggedright\arraybackslash}p{1.9cm}
+                    >{\raggedright\arraybackslash}p{5.4cm}
+                    >{\raggedright\arraybackslash}p{6.1cm}@{}}
+    \toprule
+    \textbf{原则} & \textbf{在本项目里} & \textbf{为什么这样定} \\
+    \midrule
+    依赖
+      & \texttt{SemanticGraph} 新增一个方法 \texttt{search\_constrained()}\newline
+        {\color{muted}\footnotesize 内部还是调原来的三塔检索}\newline
+        Planner 只收只读的 \texttt{QueryConstraints}，产出 \texttt{CandidateSet}
+      & 调用方只看见一个简单入口，不用自己处理约束；层与层之间只传只读数据，调度细节不外泄 \\
+    \bottomrule
+  \end{tabular}
+
+  \vspace{0.35cm}
+  \begin{block}{}
+    \small 三条原则落到同一句话：入口只有一个，数据只传值对象，新增类型只加子类——旧代码基本不动。
+  \end{block}
+\end{frame}
+
+\begin{frame}{怎么对接：改挂载点，不改后端}
+  \centering
+  \footnotesize
+  \renewcommand{\arraystretch}{1.45}
+  \setlength{\tabcolsep}{5pt}
+  \begin{tabular}{@{}>{\raggedright\arraybackslash}p{2.25cm}
+                    >{\raggedright\arraybackslash}p{7.4cm}
+                    >{\raggedright\arraybackslash}p{3.45cm}@{}}
+    \toprule
+    \textbf{既有类} & \textbf{改了什么} & \textbf{为什么} \\
+    \midrule
+    \texttt{SemanticMap}
+      & 内部多挂一个属性索引 \texttt{MetadataIndex}；增删记忆时同步更新，冷热层切换和保存加载后索引都还在
+      & 索引跟着存储走，但不继承存储类 \\
+    \texttt{SemanticGraph}
+      & 内部多挂一个关系索引 \texttt{RelationTypeIndex}；新增一个对外方法 \texttt{search\_constrained()}，把带约束的查询交给原来的三塔检索
+      & 调用方只调这一个新入口，不用自己拆约束 \\
+    \bottomrule
+  \end{tabular}
+
+  \vspace{0.35cm}
+  \begin{block}{}
+    \small 两个存储类都只是加成员、加方法：原来的读写路径不变，已有调用方不用改。
+  \end{block}
+\end{frame}
+
+\begin{frame}{怎么对接：改挂载点，不改后端}
+  \centering
+  \footnotesize
+  \renewcommand{\arraystretch}{1.45}
+  \setlength{\tabcolsep}{5pt}
+  \begin{tabular}{@{}>{\raggedright\arraybackslash}p{2.25cm}
+                    >{\raggedright\arraybackslash}p{7.4cm}
+                    >{\raggedright\arraybackslash}p{3.45cm}@{}}
+    \toprule
+    \textbf{既有类} & \textbf{改了什么} & \textbf{为什么} \\
+    \midrule
+    \texttt{TripleTower}\newline\texttt{Retriever}
+      & 入口多接一个 \texttt{constraints} 参数：先算出候选 uid 名单，每路塔只在这个名单里找，空的一路直接跳过；条件太宽时不提前筛，等结果出来再过滤
+      & 约束要在召回之前进入塔链，否则候选池会被无关结果占满 \\
+    \texttt{Cascade}\newline\texttt{Confidence}\newline\texttt{Pruner}
+      & 加一个 \texttt{use\_raw\_score} 开关；阈值按每路塔分别取，不再三路混在一起
+      & 分数是相对各自候选池算的，候选少了阈值会偏 \\
+    \bottomrule
+  \end{tabular}
+
+  \vspace{0.35cm}
+  \begin{block}{}
+    \small \texttt{MultiRetriever} 和 BM25 / SPLADE / Cosine / 图检索后端一行不用改：候选 uid 名单沿着已有的 \texttt{candidate\_uids} 参数传下去。原版 \texttt{TripleTowerRetriever} 没有实际调用方，而且六个塔执行函数会把这个参数丢掉，所以必须改主线，不是简单接线。
+  \end{block}
+\end{frame}
+
+% =====================================================================
+\section{验证}
+\sectionslide{04}{验证}{}
+  {测试概况 \ ·\ 结果比对 \ ·\ 提升与不足}
+
+\begin{frame}{测试概况——有哪些测试，各测什么}
+  \centering
+  \footnotesize
+  \renewcommand{\arraystretch}{1.35}
+  \setlength{\tabcolsep}{5pt}
+  \begin{tabular}{@{}>{\raggedright\arraybackslash}p{2.3cm}
+                    >{\raggedright\arraybackslash}p{8.6cm}
+                    >{\raggedright\arraybackslash}p{2.6cm}@{}}
+    \toprule
+    \textbf{测试} & \textbf{测什么 / 目的} & \textbf{结果} \\
+    \midrule
+    原版存储测试\newline{\color{muted}\scriptsize 1 个文件}
+      & 冷热分层缓存的写入、换出与恢复；保证存储不丢数据
+      & 20 项通过\newline{\color{muted}\scriptsize 含 1 项冷层索引补测} \\
+    约束与下推\newline{\color{muted}\scriptsize 原有功能}
+      & 改造前就有的约束与下推行为；确认原有能力没有被破坏 & 53 项通过 \\
+    索引与存储
+      & 属性、时间、关系索引随增删和冷热切换同步；不丢不漏 & 通过 \\
+    三路塔与裁剪
+      & 候选名单传进三路塔、按塔取交集；约束在召回前生效 & 通过 \\
+    约束识别
+      & 从问题里认出时间、地点、属性；对照 50 条人工标注 & P / R / F1\newline{\color{muted}\scriptsize 均为 1.000} \\
+    新旧入口
+      & 新旧两种走法在同一条件下给出同一结果 & 11 项通过 \\
+    表达式\newline{\color{muted}\scriptsize 默认关闭}
+      & “或 / 非”组合条件，只有显式传入才启用 & 27 项通过 \\
+    \bottomrule
+  \end{tabular}
+
+  \vspace{0.25cm}
+  {\color{muted}\scriptsize 新增测试共 11 个文件、203 项（另有示例工程 8 项，合计 211 项）。离线评测用 4 个脚本（LoCoMo10 三种做法对比、人工标注、新旧入口等）；全程不联网，另存一份无约束结果用于逐字节比对。}
+\end{frame}
+
+\begin{frame}{结果比对——原版与优化版}
+  \centering
+  \small
+  \renewcommand{\arraystretch}{1.5}
+  \setlength{\tabcolsep}{7pt}
+  \begin{tabular}{@{}>{\raggedright\arraybackslash}p{2.9cm}
+                    >{\centering\arraybackslash}p{1.7cm}
+                    >{\centering\arraybackslash}p{2.1cm}
+                    >{\centering\arraybackslash}p{2.3cm}@{}}
+    \toprule
+    \textbf{指标} & \textbf{原版} & \textbf{先召回}\newline\textbf{再过滤} & \textbf{先过滤}\newline\textbf{再召回}\newline{\color{muted}\scriptsize 优化版} \\
+    \midrule
+    召回率 recall@10 & 0.3506 & 0.4181 & \textbf{0.4537} \\
+    约束命中率 & 45.9\% & 100\% & 100\% \\
+    平均返回条数 & 10.0 & 7.9 & 10.0 \\
+    中位耗时 P50 & 75.1 ms & 96.9 ms & \textbf{67.5 ms} \\
+    \bottomrule
+  \end{tabular}
+
+  \vspace{0.4cm}
+  {\color{muted}\scriptsize
+    LoCoMo10：1,476 条查询 / 8,695 条记忆；同一模型与检索配置，未开重排。\\
+    新方案相对原版：召回 +29.4\%，耗时 $-10.1\%$；相对“先召回再过滤”：召回 +8.5\%，耗时 $-30.3\%$。}
+\end{frame}
+
+\begin{frame}{主要提升与不足}
+  \begin{columns}[T]
+    \begin{column}{0.49\textwidth}
+      \begin{block}{主要提升}
+        \small
+        \begin{itemize}\setlength{\itemsep}{4pt}
+          \item \textbf{召回}：recall@10 从 0.35 提到 0.45（+29.4\%），约束命中率 46\% $\to$ 100\%
+          \item \textbf{速度}：中位耗时 67.5 ms，比原版快 10\%，比先召回再过滤快 30\%
+          \item \textbf{稳定}：后端零改动，无约束输出逐字节一致，203 项测试通过
+          \item \textbf{开销小}：约 8 微秒/条、250 字节/条
+        \end{itemize}
+      \end{block}
+    \end{column}
+    \begin{column}{0.49\textwidth}
+      \begin{block}{不足}
+        \small
+        \begin{itemize}\setlength{\itemsep}{4pt}
+          \item \textbf{召回仍有上限}：未开重排；宽条件只做事后过滤，不提前筛
+          \item \textbf{覆盖有限}：少见说法、“或/非”覆盖不足；语料最多约 1,000 条，结论不外推
+        \end{itemize}
+      \end{block}
+    \end{column}
+  \end{columns}
+
+  \vspace{0.2cm}
+  {\color{primary}\small 只比较同样条件下“约束放在哪”带来的差别，不宣称绝对召回或跨数据集的倍数。}
+\end{frame}
+
+% =====================================================================
+\section{总结}
+\sectionslide{05}{总结}{}
+  {回到主线：约束是召回的\textbf{前置条件}}
+
+\begin{frame}{总结}
+  \begin{columns}[T]
+    \begin{column}{0.58\textwidth}
+      \small
+      \begin{enumerate}\setlength{\itemsep}{4pt}
+        \item \textbf{系统}：九段串联，一个编排器 + 三类塔检索器；路由只控开关与预算，S4 全池 min-max，裁剪只做减法。
+        \item \textbf{设计}：约束层插在路由之前；两道闸门、五个分支；值对象隔开两层，组合注入原有对象。
+        \item \textbf{实现}：以五组新增对象与表达式层落地（15 个新模块、4 处既有文件改动、后端零修改），用组合、多态、依赖三条原则约束改动范围。
+        \item \textbf{验证}：原版 1 个文件；新增 11 个文件 / 203 项与逐字节基线；同栈 recall 0.3506 $\to$ 0.4537，约束命中 100\%。
+        \item \textbf{边界}：只主张同栈位置差值，不外推绝对召回与跨语料倍数。
+      \end{enumerate}
+    \end{column}
+    \begin{column}{0.40\textwidth}
+      \vfill
+      \begin{block}{}
+        \small 把分散的属性、时间、关系与空间过滤统一为\textbf{可组合、可调度}的约束层，
+        并让约束有了\textbf{自动来源}。约束不是排序的补丁，而是塔链的\textbf{召回前置条件}。
+      \end{block}
+      \vfill
+    \end{column}
+  \end{columns}
+\end{frame}
+
+% ------------------------------ 结束页 ------------------------------
+\begin{frame}[plain]
+  \begin{tikzpicture}[remember picture,overlay]
+    \fill[primary] (current page.south west) rectangle (current page.north east);
+    \fill[accent!30!primary]
+      ([xshift=-2.0cm,yshift=-2.0cm]current page.north east) circle (2.4cm);
+    \node[align=center] at ([yshift=0.4cm]current page.center) {%
+      {\color{white}\fontsize{36}{42}\selectfont\bfseries 谢谢聆听}\\[0.7em]
+      {\color{accent}\small 汇报人：\Presenter \quad \ReportDate}
+    };
+  \end{tikzpicture}
+\end{frame}
+
+\end{document}
